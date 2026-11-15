@@ -26,7 +26,7 @@ export function writeResponsesStream(res, requestBody) {
     id: "resp_fixture",
     object: "response",
     created_at: Math.floor(Date.now() / 1000),
-    model: "gpt-5.4",
+    model: "gpt-6.1-sol",
     status: "in_progress",
     output: [],
     usage: null,

@@ -46,7 +46,7 @@ const PROFILE_DEFAULTS: ServerProfileData = {
   selectedAvatar: "",
   selectedTalkingPhoto: "",
   useCredits: true,
-  text_model: "openai:gpt-5.4",
+  text_model: "openai:gpt-6.1-sol",
 };
 
 function claimStateOf(exists: boolean, granted: unknown): StarterClaimState {

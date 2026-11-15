@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { AI_MODELS, resolveAiModelKey } from "../src/ai/models";
+import { stripRejectedCallSettings } from "../src/ai/getTextModel";
+import { AI_MODELS, listAiModels, resolveAiModelKey } from "../src/ai/models";
 import { CREDITS_COSTS, getTextGenerationCreditsCost } from "../src/constants/credits";
 import { CREDIT_PACKS, findCreditPack } from "../src/constants/creditPacks";
 import { STARTER_INTENTS } from "../src/constants/starterIntents";
@@ -16,7 +17,7 @@ import { hasJwtShape } from "../src/utils/authErrors";
 import { resolveIapCreditGrant } from "../src/utils/iapGrant";
 import { iapReceiptOverrideUrlFrom, storeReceiptMatches } from "../src/utils/iapReceipt";
 import { canonicalIapPayload } from "../src/utils/iapSignature";
-import { clientCanWriteProfileField } from "../src/utils/profileContract";
+import { clientCanWriteProfileField, sanitizeProfileUpdate } from "../src/utils/profileContract";
 import { isAiConsentExemptPath } from "../src/constants/aiConsent";
 import {
   classifyImageProviderError,
@@ -313,18 +314,94 @@ test.describe("code reliability contracts", () => {
     expect(rejected.status()).toBe(400);
   });
 
-  test("Google text generation uses the current Gemini model", () => {
-    expect(AI_MODELS["google:gemini-3.1-pro-preview"].modelId).toBe("gemini-3.1-pro-preview");
-    expect(resolveAiModelKey("google:gemini-3-pro-preview")).toBe(
-      "google:gemini-3.1-pro-preview"
-    );
-    expect(JSON.stringify(AI_MODELS)).not.toContain("gemini-3-pro-preview");
+  test("text model picker offers exactly the four current flagships", () => {
+    expect(
+      listAiModels().map(({ key, provider, modelId, label }) => ({ key, provider, modelId, label }))
+    ).toEqual([
+      { key: "openai:gpt-6.1-sol", provider: "openai", modelId: "gpt-6.1-sol", label: "GPT‑6.1 Sol" },
+      {
+        key: "anthropic:claude-opus-5-5",
+        provider: "anthropic",
+        modelId: "claude-opus-5-5",
+        label: "Claude Opus 5.5",
+      },
+      { key: "xai:grok-4.7", provider: "xai", modelId: "grok-4.7", label: "Grok 4.7" },
+      { key: "google:gemini-4-argon", provider: "google", modelId: "gemini-4-argon", label: "Gemini 4 Argon" },
+    ]);
+    const whitelist = JSON.stringify(AI_MODELS);
+    for (const retired of ["gpt-5", "gpt-4", "claude-sonnet", "claude-3", "gemini-3", "gemini-1", "grok-beta", "\"grok-4\"", "llama", "mistral"]) {
+      expect(whitelist).not.toContain(retired);
+    }
+    expect(resolveAiModelKey(undefined)).toBe("openai:gpt-6.1-sol");
+    expect(readFileSync("src/actions/serverProfile.ts", "utf8")).toContain('text_model: "openai:gpt-6.1-sol"');
+    expect(readFileSync("src/zustand/useProfileStore.ts", "utf8")).toContain('text_model: "openai:gpt-6.1-sol"');
   });
 
-  test("xAI text generation uses the current Grok model", () => {
-    expect(AI_MODELS["xai:grok-4.7"].modelId).toBe("grok-4.7");
-    expect(resolveAiModelKey("xai:grok-4")).toBe("xai:grok-4.7");
-    expect(JSON.stringify(AI_MODELS)).not.toContain("\"grok-4\"");
+  test("saved retired model keys resolve to the same provider's flagship", () => {
+    const successors: Record<string, string> = {
+      "openai:gpt-5.4": "openai:gpt-6.1-sol",
+      "openai:gpt-5.2": "openai:gpt-6.1-sol",
+      "openai:gpt-4.1": "openai:gpt-6.1-sol",
+      "anthropic:claude-sonnet-4-6": "anthropic:claude-opus-5-5",
+      "anthropic:claude-sonnet-4-5-20250929": "anthropic:claude-opus-5-5",
+      "xai:grok-4": "xai:grok-4.7",
+      "xai:grok-beta": "xai:grok-4.7",
+      "google:gemini-3.1-pro-preview": "google:gemini-4-argon",
+      "google:gemini-3-pro-preview": "google:gemini-4-argon",
+    };
+    for (const [saved, current] of Object.entries(successors)) {
+      expect(resolveAiModelKey(saved)).toBe(current);
+      expect(sanitizeProfileUpdate({ text_model: saved }).text_model).toBe(current);
+    }
+    for (const key of Object.keys(AI_MODELS)) {
+      expect(resolveAiModelKey(key)).toBe(key);
+    }
+    for (const unknown of ["meta:llama-3.1", "mistral:mistral-large", "toString", "openai", "gpt-6.1-sol", 42]) {
+      expect(resolveAiModelKey(unknown)).toBe("openai:gpt-6.1-sol");
+    }
+  });
+
+  test("models never receive call settings they reject", () => {
+    const params = {
+      prompt: [],
+      temperature: 0.7,
+      topP: 0.9,
+      topK: 40,
+      presencePenalty: 0.5,
+      frequencyPenalty: 0.5,
+      stopSequences: ["END"],
+      toolChoice: { type: "required" as const },
+      reasoning: "none" as const,
+    };
+    const opus = stripRejectedCallSettings(AI_MODELS["anthropic:claude-opus-5-5"], params);
+    expect(opus).not.toHaveProperty("temperature");
+    expect(opus).not.toHaveProperty("topP");
+    expect(opus).not.toHaveProperty("topK");
+    expect(opus).not.toHaveProperty("toolChoice");
+    expect(opus.stopSequences).toEqual(["END"]);
+    expect(
+      stripRejectedCallSettings(AI_MODELS["anthropic:claude-opus-5-5"], {
+        ...params,
+        toolChoice: { type: "auto" },
+      }).toolChoice
+    ).toEqual({ type: "auto" });
+
+    const grok = stripRejectedCallSettings(AI_MODELS["xai:grok-4.7"], params);
+    expect(grok).not.toHaveProperty("presencePenalty");
+    expect(grok).not.toHaveProperty("frequencyPenalty");
+    expect(grok).not.toHaveProperty("stopSequences");
+    expect(grok).not.toHaveProperty("reasoning");
+    expect(grok.temperature).toBe(0.7);
+    expect(stripRejectedCallSettings(AI_MODELS["xai:grok-4.7"], { ...params, reasoning: "xhigh" }).reasoning).toBe("xhigh");
+
+    const sol = stripRejectedCallSettings(AI_MODELS["openai:gpt-6.1-sol"], params);
+    expect(sol).not.toHaveProperty("reasoning");
+    expect(stripRejectedCallSettings(AI_MODELS["openai:gpt-6.1-sol"], { ...params, reasoning: "max" }).reasoning).toBe("max");
+
+    const factory = readFileSync("src/ai/getTextModel.ts", "utf8");
+    expect(factory).toContain("xai.responses(def.modelId)");
+    expect(factory).toContain("openai.responses(def.modelId)");
+    expect(factory).toContain("stripRejectedCallSettings(def, params)");
   });
 
   test("provider input stays inside the credit budget", async ({ request }) => {

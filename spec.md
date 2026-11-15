@@ -194,10 +194,11 @@ Successful text tool outputs show next-step actions to continue in Chat, create 
 
 - Users can store OpenAI, Anthropic, xAI, and Google key fields.
 - Current text model whitelist:
-  - `openai:gpt-5.4`
-  - `anthropic:claude-sonnet-4-6`
+  - `openai:gpt-6.1-sol` (default)
+  - `anthropic:claude-opus-5-5`
   - `xai:grok-4.7`
-  - `google:gemini-3.1-pro-preview`
+  - `google:gemini-4-argon`
+- A saved key for a retired model resolves to the same provider's current model.
 - Credits mode uses server provider keys.
 - API-key mode uses profile provider keys.
 - API-key mode needs the selected text provider key. Image tools always use the OpenAI key.

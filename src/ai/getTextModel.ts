@@ -1,4 +1,7 @@
 import { AI_MODELS, resolveAiModelKey } from "@/ai/models";
+import type { AiModelDefinition } from "@/ai/models";
+import { wrapLanguageModel } from "ai";
+import type { LanguageModelMiddleware } from "ai";
 import { openai, createOpenAI } from "@ai-sdk/openai";
 import { anthropic, createAnthropic } from "@ai-sdk/anthropic";
 import { xai, createXai } from "@ai-sdk/xai";
@@ -17,15 +20,46 @@ export type TextModelConfig = {
   googleApiKey?: string;
 };
 
-/**
- * Server-only model factory.
- * - Always resolves the modelKey against a whitelist
- * - Supports both "credits mode" (server env keys) and "user keys mode"
- */
-export function getTextModel(config: TextModelConfig) {
-  const modelKey = resolveAiModelKey(config.modelKey);
-  const def = AI_MODELS[modelKey];
+type ProviderModel = ReturnType<typeof openai.responses>;
+type CallOptions = Parameters<
+  NonNullable<LanguageModelMiddleware["transformParams"]>
+>[0]["params"];
 
+/** Drops call settings the model rejects so a request never fails on them. */
+export function stripRejectedCallSettings(
+  def: AiModelDefinition,
+  params: CallOptions
+): CallOptions {
+  const next = { ...params };
+  const rejects = new Set(def.rejects);
+  if (rejects.has("temperature")) delete next.temperature;
+  if (rejects.has("topP")) delete next.topP;
+  if (rejects.has("topK")) delete next.topK;
+  if (rejects.has("presencePenalty")) delete next.presencePenalty;
+  if (rejects.has("frequencyPenalty")) delete next.frequencyPenalty;
+  if (rejects.has("stopSequences")) delete next.stopSequences;
+  if (
+    rejects.has("forcedToolChoice") &&
+    (next.toolChoice?.type === "required" || next.toolChoice?.type === "tool")
+  ) {
+    delete next.toolChoice;
+  }
+  const effort = next.reasoning;
+  if (
+    def.reasoningEfforts &&
+    effort !== undefined &&
+    effort !== "provider-default" &&
+    !def.reasoningEfforts.includes(effort)
+  ) {
+    delete next.reasoning;
+  }
+  return next;
+}
+
+function createProviderModel(
+  def: AiModelDefinition,
+  config: TextModelConfig
+): ProviderModel {
   if (def.provider === "openai") {
     if (config.useCredits === false) {
       // User keys mode
@@ -33,11 +67,11 @@ export function getTextModel(config: TextModelConfig) {
       if (!apiKey) {
         throw new Error("Missing OpenAI API key (profile.openai_api_key).");
       }
-      return createOpenAI({ apiKey })(def.modelId);
+      return createOpenAI({ apiKey }).responses(def.modelId);
     }
 
     // Credits mode (server env OPENAI_API_KEY)
-    return openai(def.modelId);
+    return openai.responses(def.modelId);
   }
 
   if (def.provider === "anthropic") {
@@ -60,10 +94,11 @@ export function getTextModel(config: TextModelConfig) {
       if (!apiKey) {
         throw new Error("Missing xAI API key (profile.xai_api_key).");
       }
-      return createXai({ apiKey })(def.modelId);
+      return createXai({ apiKey }).responses(def.modelId);
     }
 
-    return xai(def.modelId);
+    // Credits mode (server env XAI_API_KEY)
+    return xai.responses(def.modelId);
   }
 
   // Google Generative AI
@@ -78,3 +113,18 @@ export function getTextModel(config: TextModelConfig) {
   return google(def.modelId);
 }
 
+/**
+ * Server-only model factory.
+ * - Always resolves the modelKey against a whitelist
+ * - Supports both "credits mode" (server env keys) and "user keys mode"
+ */
+export function getTextModel(config: TextModelConfig) {
+  const def = AI_MODELS[resolveAiModelKey(config.modelKey)];
+  return wrapLanguageModel({
+    model: createProviderModel(def, config),
+    middleware: {
+      transformParams: async ({ params }) =>
+        stripRejectedCallSettings(def, params),
+    },
+  });
+}

@@ -45,7 +45,7 @@ const defaultProfile: ProfileType = {
   selectedAvatar: "",
   selectedTalkingPhoto: "",
   useCredits: true,
-  text_model: "openai:gpt-5.4",
+  text_model: "openai:gpt-6.1-sol",
 };
 
 interface ProfileState {

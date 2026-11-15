@@ -293,7 +293,7 @@ async function chat(cookie, { text, idempotencyKey, signal }) {
       messages: [{ role: "user", parts: [{ type: "text", text }] }],
       idempotencyKey,
       useCredits: true,
-      modelKey: "openai:gpt-5.4",
+      modelKey: "openai:gpt-6.1-sol",
     }),
     signal,
   });
@@ -473,7 +473,7 @@ async function main() {
   const writing = await callAction(cookieA, "/tools", ids.generateResponse, [
     "You are a fixture.",
     "Write one sentence.",
-    { requestedWordCount: 40, idempotencyKey: "writing-1", modelKey: "openai:gpt-5.4" },
+    { requestedWordCount: 40, idempotencyKey: "writing-1", modelKey: "openai:gpt-6.1-sol" },
   ]);
   if (writing.status !== 200) {
     throw new Error(`writing action status ${writing.status} ${writing.text.slice(0, 300)}`);
