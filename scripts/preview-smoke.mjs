@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* global process, console, URL, fetch, AbortSignal */
 // Signed-in smoke test against a deployed Vercel preview (real Firebase, real
 // server routes). This is the pre-main gate: it never skips. Missing E2E_*
 // credentials, a failed sign-in, any 5xx, an unexpected 401/403, or zero
