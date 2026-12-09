@@ -484,8 +484,8 @@ test.describe("code reliability contracts", () => {
       };
     };
     expect(pkg.overrides["postcss-selector-parser"]).toBe("^7.1.7");
-    expect(pkg.dependencies.next).toBe("^16.5.0");
-    expect(pkg.devDependencies["@next/eslint-plugin-next"]).toBe("^16.5.0");
+    expect(pkg.dependencies.next).toBe("^16.5.1");
+    expect(pkg.devDependencies["@next/eslint-plugin-next"]).toBe("^16.5.1");
     expect(pkg.dependencies.sharp).toBe("^0.35.6");
     expect(pkg.devDependencies.postcss).toBe("8.5.34");
     expect(pkg.overrides.postcss).toBe("8.5.34");

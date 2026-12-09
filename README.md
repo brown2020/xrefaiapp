@@ -22,7 +22,7 @@ Deeper docs for agents and product direction live in [AGENTS.md](./AGENTS.md) an
 
 | Layer | Choice |
 | --- | --- |
-| Framework | Next.js `^16.5.0` (App Router + `src/proxy.ts`) |
+| Framework | Next.js `^16.5.1` (App Router + `src/proxy.ts`) |
 | UI | React `^19.3.1`, Tailwind CSS `^4.3.4`, Radix dialog, Lucide `^1.68`, Plus Jakarta Sans, react-hot-toast, react-markdown |
 | Language | TypeScript `^6.0.3` (7.0.2 is published; typescript-eslint 8.72 only accepts TypeScript `<6.1`) |
 | Auth / data | Firebase `^13.2` + Firebase Admin `^14.5` (Auth, Firestore, Storage) |
